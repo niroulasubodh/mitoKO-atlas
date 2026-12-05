@@ -1,0 +1,21 @@
+[workspace]
+name = "mitoko-atlas"
+channels = ["conda-forge"]
+platforms = ["osx-arm64", "linux-64"]
+
+[dependencies]
+python = "3.13.*"
+
+[pypi-dependencies]
+numpy = "==2.5.3"
+pandas = "==3.0.5"
+pydeseq2 = "==0.7.0"
+scikit-learn = "==1.9.1"
+anndata = "==0.14.0"
+xlrd = "==2.0.2"
+
+[tasks]
+qc = "python scripts/01_quality_check.py data/GSE292101_Raw_gene_counts.txt"
+de = "python scripts/02_differential_expression.py data/GSE292101_Raw_gene_counts.txt"
+ridge-demo = "python scripts/mito_ridge.py --demo"
+serve = "python -m http.server 8000 --directory docs"

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mito Translation Silencing Atlas</title>
+<style>
+:root{--bg:#f6f6f3;--card:#fcfcfb;--ink:#16181a;--mute:#62666b;--line:#dddcd6;--up:#e34948;--down:#2a78d6;--mid:#f0efec;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111110;--card:#1a1a19;--ink:#f2f2ef;--mute:#a5a8ab;--line:#33332f;--up:#e66767;--down:#3987e5;--mid:#383835;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#111110;--card:#1a1a19;--ink:#f2f2ef;--mute:#a5a8ab;--line:#33332f;--up:#e66767;--down:#3987e5;--mid:#383835;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif;padding:24px max(16px,calc(50% - 560px))}
+h1{margin:0;font-size:26px}h2{font-size:16px;margin:0 0 4px}p{margin:4px 0 10px;color:var(--mute)}
+h1 a{color:inherit;text-decoration:none}h1 a:hover,h1 a:focus-visible{text-decoration:underline}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px;min-width:0}
+input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+input[type=number]{width:70px}.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:0 16px}
+.scroll{overflow:auto;max-height:440px}canvas{display:block}svg{width:100%;height:auto}svg text{fill:var(--mute);font-size:11px}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:3px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.bar{display:grid;grid-template-columns:110px 1fr 1fr 80px;gap:2px;align-items:center;cursor:pointer;padding:1px 0;border:0;background:none;color:inherit;font:inherit;width:100%;text-align:left}
+.bar i{display:block;height:12px}.bar .d{justify-self:end;background:var(--down);border-radius:4px 0 0 4px}.bar .u{background:var(--up);border-radius:0 4px 4px 0}
+.bar.on{font-weight:700;background:var(--mid)}.bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#demo{border:1px solid var(--up);border-radius:6px;padding:6px 10px;color:var(--ink)}
+.key b{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 12px}
+#tip{position:fixed;display:none;pointer-events:none;background:var(--ink);color:var(--bg);padding:4px 8px;border-radius:5px;font-size:12px;z-index:9}
+</style>
+</head>
+<body>
+<h1><a href="https://niroulasubodh.github.io/mitoKO-atlas/">Mito Translation Silencing Atlas</a></h1>
+<p>HEK293T transcriptional response, 48 h after silencing translation of single mitochondrial mRNAs (not gene knockout). Reanalysis of <a href="https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE292101" style="color:inherit">GEO GSE292101</a> (Cruz-Zaragoza et al., Science 2025). DESeq2 method (PyDESeq2), each target against Cneg controls, adjusted for replicate; genes with mean count of 10 or more are included. These results are not the authors' published analysis.</p>
+
+<section>
+<h2>Filters, or load other results</h2>
+<p>CSV or TSV (.gz also works). <b>Long:</b> columns <code>ko, gene, log2fc, padj</code> (padj optional). <b>Wide:</b> first column gene, one column of log2 fold change per KO. The file is read in your browser and is not uploaded.</p>
+<div class="row"><input type="file" id="file" accept=".csv,.tsv,.txt,.gz">
+<label>|log2FC| at least <input type="number" id="fc" value="0" step="0.25" min="0"></label>
+<label>padj below <input type="number" id="p" value="0.05" step="0.01" min="0"></label></div>
+<p id="status" role="status"></p>
+</section>
+<section>
+<h2>Size of the response per target</h2>
+<p class="key">Number of changed genes, largest first. Click a target. <b style="background:var(--down)"></b>down <b style="background:var(--up)"></b>up</p>
+<div class="scroll" id="bars"></div>
+</section>
+<section>
+<div class="row"><h2>Selected target</h2><input id="ko" list="kos" aria-label="Target"><datalist id="kos"></datalist></div>
+<div class="two"><div><p id="plotnote"></p><div id="plot"></div></div>
+<div><p>Largest changes (below the padj limit, if padj is given)</p><div class="scroll" id="top"></div><p style="margin-top:10px">Most similar targets (correlation)</p><div id="near"></div></div></div>
+</section>
+<section>
+<h2>Which targets look alike?</h2>
+<p class="key">Correlation between target profiles over the most variable genes, clustered. All targets share the same controls, which by itself pushes correlations toward about 0.5, so values near that are not evidence of shared biology. Click a cell to select its row. <b style="background:var(--down)"></b>−1 <b style="background:var(--mid)"></b>0 <b style="background:var(--up)"></b>+1</p>
+<div class="scroll" style="max-height:600px"><canvas id="sim"></canvas></div>
+</section>
+<section>
+<h2>mtDNA transcripts</h2>
+<p class="key">Rows are silenced targets (same order as above). Color is log2FC, clipped at ±1; blank means not measured. <b style="background:var(--down)"></b>down <b style="background:var(--up)"></b>up</p>
+<div class="scroll"><canvas id="mt"></canvas></div>
+</section>
+<section>
+<div class="row"><h2>Look up a gene</h2><input id="gene" list="genes" aria-label="Gene"><datalist id="genes"></datalist></div>
+<p>Change in this gene for each silenced target, largest first.</p><div class="scroll" id="across"></div>
+</section>
+<div id="tip"></div>
+<script>
+const MT="ND1 ND2 ND3 ND4 ND4L ND5 ND6 CYB CO1 CO2 CO3 ATP6 ATP8".split(" ").map(g=>"MT-"+g);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let D,C,order,sel=0;
+
+async function initial(){$("status").textContent="Loading data…";try{const r=await fetch("data.json");if(!r.ok)throw Error(r.status);const j=await r.json(),arr=a=>a.map(v=>Float32Array.from(v,x=>x===null?NaN:x));load({genes:j.genes,kos:j.kos,fc:arr(j.fc),pv:arr(j.pv)})}catch(e){$("status").textContent="Could not load the data. Reload the page to try again."}}
+
+function parse(text){const lines=text.split(/\r?\n/).filter(l=>l.trim());if(lines.length<2)throw Error("The file has no data rows.");
+const d=lines[0].includes("\t")?"\t":",",cut=l=>l.split(d).map(x=>x.trim().replace(/^"|"$/g,""));
+const h=cut(lines[0]),low=h.map(x=>x.toLowerCase().replace(/[^a-z0-9]/g,""));
+const find=(...a)=>low.findIndex(x=>a.includes(x));
+const k=find("ko","knockout","perturbation","kogene","target"),g=find("gene","genename","symbol"),f=find("log2fc","log2foldchange","logfc","lfc"),q=find("padj","fdr","adjpval","qvalue");
+const num=x=>x===undefined||x===""?NaN:Number(x);
+if(k>=0&&g>=0&&f>=0){const gi=new Map,ki=new Map,rows=lines.slice(1).map(cut);
+for(const c of rows){if(!gi.has(c[g]))gi.set(c[g],gi.size);if(!ki.has(c[k]))ki.set(c[k],ki.size)}
+const make=()=>Array.from({length:ki.size},()=>new Float32Array(gi.size).fill(NaN)),fc=make(),pv=q>=0?make():null;
+for(const c of rows){const a=ki.get(c[k]),b=gi.get(c[g]);fc[a][b]=num(c[f]);if(pv)pv[a][b]=num(c[q])}
+return{genes:[...gi.keys()],kos:[...ki.keys()],fc,pv}}
+const kos=h.slice(1),genes=[],fc=kos.map(()=>new Float32Array(lines.length-1));
+for(let i=1;i<lines.length;i++){const c=cut(lines[i]);if(c.length!==h.length)throw Error("Line "+(i+1)+" has a different number of columns than the header.");
+genes.push(c[0]);for(let j=0;j<kos.length;j++)fc[j][i-1]=num(c[j+1])}
+if(!kos.length||!fc.some(v=>v.some(Number.isFinite)))throw Error("No numeric values found. Check the format described above.");
+return{genes,kos,fc,pv:null}}
+
+function correlate(){const{genes,fc}=D,n=fc.length;
+const vars=genes.map((_,i)=>{let s=0,s2=0,m=0;for(const v of fc){const x=v[i];if(isFinite(x)){s+=x;s2+=x*x;m++}}return[m?s2/m-(s/m)**2:0,i]});
+const use=vars.sort((a,b)=>b[0]-a[0]).slice(0,2000).map(x=>x[1]);
+const z=fc.map(v=>{const a=Float64Array.from(use,i=>isFinite(v[i])?v[i]:0),m=a.reduce((x,y)=>x+y,0)/a.length;let s=0;for(let i=0;i<a.length;i++){a[i]-=m;s+=a[i]*a[i]}s=Math.sqrt(s)||1;return a.map(x=>x/s)});
+C=Array.from({length:n},()=>new Float32Array(n));
+for(let i=0;i<n;i++)for(let j=i;j<n;j++){let s=0;for(let t=0;t<use.length;t++)s+=z[i][t]*z[j][t];C[i][j]=C[j][i]=s}}
+
+// average-linkage clustering (nearest-neighbour chain), returns leaf order
+function cluster(){const n=C.length,d=C.map(r=>Float64Array.from(r,x=>1-x)),m=C.map((_,i)=>[i]),live=new Set(m.keys()),ch=[];
+while(live.size>1){if(!ch.length)ch.push(live.values().next().value);const a=ch[ch.length-1],prev=ch[ch.length-2];let b=prev,best=prev===undefined?Infinity:d[a][prev];
+for(const j of live)if(j!==a&&d[a][j]<best-1e-12){best=d[a][j];b=j}
+if(b===prev){ch.length-=2;const na=m[a].length,nb=m[b].length;for(const j of live)d[a][j]=d[j][a]=(d[a][j]*na+d[b][j]*nb)/(na+nb);m[a]=m[a].concat(m[b]);live.delete(b)}else ch.push(b)}
+return m[live.values().next().value]}
+
+const hex=v=>{const c=getComputedStyle(document.documentElement).getPropertyValue(v).trim();return[1,3,5].map(i=>parseInt(c.substr(i,2),16))};
+function heat(cv,rows,cols,cw,ch,val,lim,rowName,colName,left,top){const w=left+cols*cw,h=top+rows*ch;cv.width=w;cv.height=h;const x=cv.getContext("2d"),mid=hex("--mid"),up=hex("--up"),dn=hex("--down");
+for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){const v=val(i,j);if(!isFinite(v))continue;const t=Math.min(1,Math.abs(v)/lim),e=v>0?up:dn;x.fillStyle=`rgb(${mid.map((m,k)=>m+(e[k]-m)*t|0)})`;x.fillRect(left+j*cw,top+i*ch,Math.max(1,cw-(cw>6)),Math.max(1,ch-(ch>6)))}
+x.fillStyle=getComputedStyle(document.body).color;x.font="10px system-ui";
+if(left&&ch>=10)for(let i=0;i<rows;i++)x.fillText(rowName(i).slice(0,16),0,top+i*ch+ch/2+4);
+if(top)for(let j=0;j<cols;j++){x.save();x.translate(left+j*cw+cw/2+3,top-4);x.rotate(-Math.PI/2);x.fillText(colName(j),0,0);x.restore()}
+const at=e=>{const b=cv.getBoundingClientRect(),j=Math.floor((e.clientX-b.left-left)/cw),i=Math.floor((e.clientY-b.top-top)/ch);return i>=0&&j>=0&&i<rows&&j<cols?[i,j]:null};
+cv.onmousemove=e=>{const a=at(e);tip(e,a&&`${rowName(a[0])} × ${colName(a[1])}: ${fmt(val(...a))}`)};cv.onmouseleave=e=>tip(e);cv.onclick=e=>{const a=at(e);if(a)pick(order[a[0]])}}
+function tip(e,t){const s=$("tip").style;s.display=t?"block":"none";if(t){$("tip").textContent=t;s.left=Math.min(e.clientX+12,innerWidth-220)+"px";s.top=e.clientY+12+"px"}}
+const fmt=v=>isFinite(v)?v.toFixed(2):"n/a";
+const sig=(k,i)=>Math.abs(D.fc[k][i])>=+$("fc").value&&(!D.pv||D.pv[k][i]<+$("p").value);
+
+function bars(){const c=D.kos.map((name,k)=>{let u=0,d=0;D.genes.forEach((_,i)=>{if(sig(k,i))D.fc[k][i]>0?u++:d++});return{name,k,u,d}}).sort((a,b)=>b.u+b.d-a.u-a.d);
+const max=Math.max(1,...c.map(x=>Math.max(x.u,x.d)));
+$("bars").innerHTML=c.map(x=>`<button class="bar${x.k===sel?" on":""}" data-k="${x.k}" title="${esc(x.name)}: ${x.d} down, ${x.u} up"><span>${esc(x.name)}</span><i class="d" style="width:${x.d/max*100}%"></i><i class="u" style="width:${x.u/max*100}%"></i><span>${x.d} / ${x.u}</span></button>`).join("")}
+
+const table=(head,rows)=>`<table><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
+function detail(){const v=D.fc[sel],pv=D.pv&&D.pv[sel];$("ko").value=D.kos[sel];
+let pts=D.genes.map((g,i)=>({g,i,x:v[i],y:pv?-Math.log10(Math.max(pv[i],1e-300)):0})).filter(p=>isFinite(p.x)&&isFinite(p.y));
+if(!pv){pts.sort((a,b)=>a.x-b.x);pts.forEach((p,r)=>{p.y=p.x;p.x=r})}
+$("plotnote").textContent=pv?"Volcano plot: log2FC (across) against −log10 padj (up).":"All genes ranked by log2FC (no padj in this file).";
+const ex=pts.reduce((a,p)=>Math.max(a,Math.abs(pv?p.x:p.y)),1e-9),ym=pv?pts.reduce((a,p)=>Math.max(a,p.y),1):ex,n=pts.length;
+const X=p=>pv?40+(p.x+ex)/(2*ex)*440:40+p.x/Math.max(1,n-1)*440,Y=p=>pv?330-p.y/ym*310:175-p.y/ex*155;
+$("plot").innerHTML=`<svg viewBox="0 0 500 360" role="img" aria-label="Gene changes for selected knockout"><path d="M40 20V330H480" fill="none" stroke="var(--line)"/>${pv?`<text x="40" y="346">${(-ex).toFixed(1)}</text><text x="256" y="346">0</text><text x="455" y="346">${ex.toFixed(1)}</text><text x="4" y="24">${ym.toFixed(0)}</text>`:`<text x="4" y="24">${ex.toFixed(1)}</text><text x="20" y="179">0</text><text x="4" y="330">${(-ex).toFixed(1)}</text><path d="M40 175H480" stroke="var(--line)"/>`}${pts.filter((p,j)=>n<4000||sig(sel,p.i)||j%Math.ceil(n/3000)===0).map(p=>`<circle cx="${X(p).toFixed(1)}" cy="${Y(p).toFixed(1)}" r="2.5" fill="${sig(sel,p.i)?(v[p.i]>0?"var(--up)":"var(--down)"):"var(--mute)"}" opacity="${sig(sel,p.i)?.9:.3}" data-t="${esc(p.g)}: log2FC ${fmt(v[p.i])}"/>`).join("")}</svg>`;
+const best=D.genes.map((g,i)=>i).filter(i=>isFinite(v[i])&&(!pv||pv[i]<+$("p").value)).sort((a,b)=>Math.abs(v[b])-Math.abs(v[a])).slice(0,25);
+$("top").innerHTML=table(["Gene","log2FC","padj"],best.map(i=>[D.genes[i],fmt(v[i]),pv&&isFinite(pv[i])?pv[i]===0?"<1e-300":pv[i].toExponential(1):"n/a"]));
+$("near").innerHTML=table(["Target","r"],D.kos.map((k,j)=>j).filter(j=>j!==sel).sort((a,b)=>C[sel][b]-C[sel][a]).slice(0,5).map(j=>[D.kos[j],fmt(C[sel][j])]))}
+
+function maps(){const n=order.length,s=Math.max(1,Math.min(40,Math.floor(640/n))),name=i=>D.kos[order[i]];
+heat($("sim"),n,n,s,s,(i,j)=>C[order[i]][order[j]],1,name,name,s>=10?110:0,0);
+const idx=MT.map(g=>D.genes.indexOf(g)),has=idx.some(i=>i>=0);
+if(has)heat($("mt"),n,13,30,n>150?3:13,(i,j)=>idx[j]<0?NaN:D.fc[order[i]][idx[j]],1,name,j=>MT[j],110,60);
+else{$("mt").width=420;$("mt").height=30;const x=$("mt").getContext("2d");x.fillStyle=getComputedStyle(document.body).color;x.fillText("No MT- gene symbols found in this file.",0,18)}}
+
+function lookup(){const i=D.genes.indexOf($("gene").value);if(i<0){$("across").textContent="Gene not found in this data.";return}
+$("across").innerHTML=table(["Target","log2FC"],D.kos.map((_,k)=>k).filter(k=>isFinite(D.fc[k][i])).sort((a,b)=>Math.abs(D.fc[b][i])-Math.abs(D.fc[a][i])).slice(0,30).map(k=>[D.kos[k],fmt(D.fc[k][i])]))}
+function pick(k){sel=k;const t=$("bars").scrollTop;bars();$("bars").scrollTop=t;detail()}
+function load(data){D=data;sel=0;correlate();order=cluster();
+$("kos").innerHTML=D.kos.map(k=>`<option value="${esc(k)}">`).join("");$("genes").innerHTML=D.genes.slice(0,30000).map(k=>`<option value="${esc(k)}">`).join("");
+$("gene").value=D.genes.includes("MT-CO1")?"MT-CO1":D.genes[0];
+$("status").textContent=`${D.kos.length} targets, ${D.genes.length} genes${D.pv?"":" (no padj: changed genes use fold change only)"}.`;bars();detail();maps();lookup()}
+$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("status").textContent="Reading…";
+try{const s=f.name.endsWith(".gz")?f.stream().pipeThrough(new DecompressionStream("gzip")):f.stream();const data=parse(await new Response(s).text());
+if(data.kos.length>3000)throw Error("More than 3000 knockouts found. Check that columns are knockouts and rows are genes.");
+$("status").textContent="Computing similarities…";await new Promise(r=>setTimeout(r,30));load(data)}
+catch(err){$("status").textContent="Could not load the file. "+err.message}};
+$("bars").onclick=e=>{const b=e.target.closest("[data-k]");if(b)pick(+b.dataset.k)};
+$("ko").onchange=e=>{const k=D.kos.indexOf(e.target.value);if(k>=0)pick(k)};
+$("gene").onchange=lookup;$("fc").onchange=$("p").onchange=()=>{bars();detail()};
+$("plot").onmousemove=e=>tip(e,e.target.dataset.t);$("plot").onmouseleave=e=>tip(e);
+matchMedia("(prefers-color-scheme:dark)").addEventListener("change",()=>D&&maps());
+new MutationObserver(()=>D&&maps()).observe(document.documentElement,{attributeFilter:["data-theme"]});
+initial();
+</script>
+</body>
+</html>
