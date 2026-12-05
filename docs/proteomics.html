@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>COX1 Silencing Proteomics</title>
+<style>
+:root{--bg:#f6f6f3;--card:#fcfcfb;--ink:#16181a;--mute:#62666b;--line:#dddcd6;--up:#e34948;--down:#2a78d6;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#111110;--card:#1a1a19;--ink:#f2f2ef;--mute:#a5a8ab;--line:#33332f;--up:#e66767;--down:#3987e5}}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif;padding:24px max(16px,calc(50% - 500px))}
+h1{margin:0;font-size:24px}h2{font-size:16px;margin:0 0 6px}p{color:var(--mute);margin:4px 0 8px}a{color:inherit}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px}
+input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+svg{width:100%;height:auto}svg text{fill:var(--mute);font-size:11px}
+.scroll{overflow:auto;max-height:380px}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:3px 8px;border-bottom:1px solid var(--line)}
+</style>
+</head>
+<body>
+<h1>COX1 Silencing Proteomics</h1>
+<nav aria-label="Assay"><a href="index.html">RNA-seq · 11 targets</a> &nbsp; | &nbsp; <b aria-current="page">Proteomics · COX1 time course</b></nav>
+<p>Mitochondria-enriched proteome of HEK293T cells after silencing COX1 translation, compared with Cneg controls at each time point. Reanalysis of <a href="https://www.ebi.ac.uk/pride/archive/projects/PXD061876">PRIDE PXD061876</a> (Cruz-Zaragoza et al., Science 2025); not the authors' published analysis.</p>
+<p>One knockdown target: <b>COX1</b>. Protein abundance is measured across the proteome at 8, 16, 24, 48, and 72 hours.</p>
+<p id="status" role="status">Loading data…</p>
+<p><a href="PXD061876_DE_proteins.csv" download>Download full protein results (CSV)</a> · <a href="proteomics.json" download>Download plot data (JSON)</a></p>
+<section><h2>Proteins changed over time</h2><p>Adjusted p &lt; 0.05. Red is up, blue is down.</p><div id="counts"></div></section>
+<section><h2>One time point <select id="time" aria-label="Time point"></select></h2>
+<div class="two"><div><p>Volcano plot: log2FC (across) against −log10 adjusted p (up). Hover for names.</p><div id="volcano"></div></div>
+<div><p>Largest significant changes</p><div class="scroll" id="top"></div></div></div></section>
+<section><h2>Follow a protein <input id="gene" list="genes" aria-label="Protein"><datalist id="genes"></datalist></h2>
+<p>log2FC over time. Filled points have adjusted p &lt; 0.05; gaps mean too few measurements.</p><div id="course" style="max-width:600px"></div></section>
+<section><h2>RNA vs protein at 48 h</h2><p id="rnanote">Each dot is a matched protein group: RNA log2FC (across) and protein log2FC (up). RNA is from whole-cell RNA-seq (GSE292101); protein is from the mitochondria-enriched fraction. These are separate assays, matched by unambiguous gene symbol.</p><div id="rna" style="max-width:520px"></div></section>
+<section><h2>Analysis and sample quality</h2>
+<p>MaxQuant LFQ intensities, log2 transformed; zeros are missing and no values are imputed. Contaminants, reverse hits, and site-only identifications are excluded. Each time point compares COX1-KD with its Cneg controls using a replicate-adjusted linear model and an empirical Bayes moderated t-test (limma-style Python implementation, not the limma package). At least three measurements per condition and an estimable model are required. Benjamini–Hochberg correction is applied separately at each time point.</p>
+<p>Positive log2FC means higher abundance after COX1 silencing. Rows represent protein groups; the first reported gene symbol labels each group. This analysis measures protein abundance, not translation rates directly.</p>
+<details><summary>Sample coverage and median log2 LFQ</summary><div class="scroll" id="qc"></div></details>
+</section>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let D;
+const ok=v=>v!==null&&v!==undefined,sig=(t,i)=>ok(D.pv[t][i])&&D.pv[t][i]<.05;
+const color=(s,v)=>s?(v>0?"var(--up)":"var(--down)"):"var(--mute)";
+function scatter(el,pts,xm,ym,y0,xl,yl){const X=x=>45+(x+xm)/(2*xm)*430,Y=y=>y0?300-y/ym*270:165-y/ym*135;
+$(el).innerHTML=`<svg viewBox="0 0 500 340" role="img" aria-label="${yl} against ${xl}"><path d="M45 30V300H475" fill="none" stroke="var(--line)"/><path d="M260 30V300${y0?"":"M45 165H475"}" stroke="var(--line)" fill="none"/><text x="45" y="316">${(-xm).toFixed(1)}</text><text x="256" y="316">0</text><text x="455" y="316">${xm.toFixed(1)}</text><text x="4" y="34">${ym.toFixed(1)}</text><text x="200" y="334">${xl}</text><text x="45" y="18">${yl}</text>${pts.map(p=>`<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="2.6" fill="${p.c}" opacity="${p.c==="var(--mute)"?.3:.85}"><title>${esc(p.t)}</title></circle>`).join("")}</svg>`}
+const max=a=>a.reduce((m,v)=>Math.max(m,Math.abs(v)),.5);
+function volcano(){const t=+$("time").value,p=D.genes.map((g,i)=>({g,i,x:D.fc[t][i],q:D.pv[t][i]})).filter(p=>ok(p.x)&&ok(p.q)).map(p=>({...p,y:-Math.log10(Math.max(p.q,1e-30)),c:color(p.q<.05,p.x),t:`${p.g}: log2FC ${p.x}, padj ${p.q}`}));
+scatter("volcano",p,max(p.map(a=>a.x)),max(p.map(a=>a.y)),true,"log2FC","−log10 padj");
+const s=p.filter(a=>a.q<.05).sort((a,b)=>Math.abs(b.x)-Math.abs(a.x)).slice(0,30);
+$("top").innerHTML=s.length?`<table><tr><th>Protein</th><th>log2FC</th><th>padj</th></tr>${s.map(a=>`<tr><td>${esc(a.g)}</td><td>${a.x}</td><td>${a.q.toExponential(1)}</td></tr>`).join("")}</table>`:"<p>No protein passes adjusted p &lt; 0.05 at this time point.</p>"}
+function course(){const i=D.genes.indexOf($("gene").value);if(i<0){$("course").textContent="Protein not found.";return}
+const v=D.fc.map(r=>r[i]),m=max(v.filter(ok)),hours=[8,16,24,48,72],X=t=>60+(hours[t]-8)*400/64,Y=y=>130-y/m*100;
+let line="",pen="M";v.forEach((y,t)=>{if(ok(y)){line+=`${pen}${X(t)} ${Y(y)}`;pen="L"}else pen="M"});
+$("course").innerHTML=`<svg viewBox="0 0 500 265" role="img" aria-label="Protein log2 fold change over hours after COX1 silencing"><path d="M45 130H480" stroke="var(--line)"/><path d="${line}" fill="none" stroke="var(--mute)" stroke-width="2"/><text x="4" y="34">${m.toFixed(1)}</text><text x="20" y="134">0</text><text x="4" y="234">${(-m).toFixed(1)}</text>${D.times.map((l,t)=>`<text x="${X(t)-10}" y="256">${l}</text>${ok(v[t])?`<circle cx="${X(t)}" cy="${Y(v[t])}" r="6" fill="${sig(t,i)?color(true,v[t]):"var(--card)"}" stroke="${color(true,v[t])}" stroke-width="2"><title>${l}: log2FC ${v[t]}, padj ${D.pv[t][i]}</title></circle>`:""}`).join("")}</svg>`}
+function rna(){const t=D.times.indexOf("48 h");if(!D.rna||t<0){$("rnanote").textContent="RNA comparison is unavailable in this dataset.";return}
+const p=D.genes.map((g,i)=>({g,i,x:D.rna[i],y:D.fc[t][i]})).filter(p=>ok(p.x)&&ok(p.y)).map(p=>({...p,c:color(sig(t,p.i),p.y),t:`${p.g}: RNA ${p.x}, protein ${p.y}`}));
+if(!p.length){$("rnanote").textContent="No unambiguous RNA/protein matches at 48 h.";return}const m=max(p.flatMap(a=>[a.x,a.y]));scatter("rna",p,m,m,false,"RNA log2FC","Protein log2FC (colored: protein padj < 0.05)")}
+fetch("proteomics.json").then(r=>{if(!r.ok)throw Error();return r.json()}).then(j=>{D=j;
+$("status").textContent=`${D.samples.length} samples · ${D.genes.length} protein groups tested at one or more time points · ${D.protein_groups_input-D.protein_groups_filtered} excluded groups.`;
+$("qc").innerHTML=`<table><tr><th>Sample</th><th>Quantified groups</th><th>Median log2 LFQ</th></tr>${D.samples.map(s=>`<tr><td>${esc(s.sample.replace("LFQ intensity ",""))}</td><td>${s.proteins_quantified}</td><td>${s.median_log2_lfq.toFixed(2)}</td></tr>`).join("")}</table>`;
+$("counts").innerHTML=`<table><tr><th>Time</th><th>Tested</th><th style="color:var(--up)">Up</th><th style="color:var(--down)">Down</th></tr>${D.times.map((l,t)=>{let n=0,u=0,d=0;D.genes.forEach((_,i)=>{if(ok(D.fc[t][i]))n++;if(sig(t,i))D.fc[t][i]>0?u++:d++});return`<tr><td>${l}</td><td>${n}</td><td>${u}</td><td>${d}</td></tr>`}).join("")}</table>`;
+$("time").innerHTML=D.times.map((l,t)=>`<option value="${t}">${l}</option>`).join("");$("time").value=Math.max(0,D.times.indexOf("48 h"));
+$("genes").innerHTML=D.genes.map(g=>`<option value="${esc(g)}">`).join("");$("gene").value=D.genes.find(g=>/^(MT-CO1|COX1)(\||$)/.test(g))||D.genes[0];
+$("time").onchange=volcano;$("gene").onchange=course;volcano();course();rna()
+}).catch(()=>{$("status").textContent="Could not load proteomics.json. Run the analysis script and serve this folder."});
+</script>
+</body>
+</html>
+ 
