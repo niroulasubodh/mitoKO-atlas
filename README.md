@@ -95,6 +95,10 @@ from the RNA-seq page. Only COX1 is currently included as a knockdown target;
 the plots cover protein abundance changes across the measured proteome.
 The page includes a time selector, volcano plots, significant changes, searchable
 protein trajectories, sample QC, CSV/JSON downloads, and RNA vs protein at 48 h.
+A proteomics-only selector switches between adjusted p-values (FDR, the default)
+and exploratory raw p-values at the same 0.05 threshold. It updates all significance
+counts, plots, table labels, and protein markers. Raw p-values are uncorrected for
+multiple testing; excluded proteins remain excluded in both views.
 
 The analysis reads `proteinGroups.txt` (the other MaxQuant files are retained as
 source data). It removes contaminants, reverse hits and site-only identifications;

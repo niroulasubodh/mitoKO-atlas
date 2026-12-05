@@ -173,6 +173,7 @@ def main():
            "times": list(results), "genes": [gene[i] for i in ids],
            "fc": [clean(r["log2fc"].reindex(ids)) for r in results.values()],
            "pv": [clean(r["padj"].reindex(ids)) for r in results.values()],
+           "raw_pv": [clean(r["pvalue"].reindex(ids)) for r in results.values()],
            "rna": None}
  
     rna_file = ROOT / "results" / "GSE292101_DE_results.csv"
